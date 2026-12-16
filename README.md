@@ -7,7 +7,7 @@
 1. 打开 `index.html`，按 AI 大楼中的开发区 / 平台区 / 落地区选择房间；手机也可使用下方“10 条学习路线”卡片。
 2. 进入房间的学习路线，按阶段排列的站点显示为一行步骤。鼠标悬停某一站，上方会出现一句话说明卡片；鼠标移开即收起。点击某一站，它下方展开该站的流程图或架构图、本站要点与参考资料，默认展开第 1 站。点击其他站即切换，重复点击同一站不收起。展开后的画面自动播放，从第一帧到最后一帧后循环。没有朗读、统计或播放器按钮。
 3. 路线的 `#<slug>` 可直达某站；点击语言按钮切换中英文，也支持 `?lang=en`。
-4. 每站附文档中心对应的**章节名称**（纯文字，不附内部链接）与官方参考入口（learn.microsoft.com 等公开地址）。版本、费用、地区、权限和功能状态以官方资料为准。
+4. 每站附文档中心对应页面的链接（`https://docs.lunalight.top/article/<slug>`，映射在 `build/routes.py` 末尾的 `DOC_SLUGS`）。版本、费用、地区、权限和功能状态以官方资料为准，相关官方来源见各文档页的参考来源。
 5. 所有路线都已生成并可进入；“GitHub Copilot”相关文档仍在 Draft 阶段，路线只提供概念示意，不代表核实后的产品使用指南。
 
 ## 实现范围
@@ -80,7 +80,7 @@ python3 verify.py
 - 首页房间与卡片链接指向对应目录；案例房间的路线目录为 `cases/`。站点锚点为 `<目录>/index.html#<站点 slug>`。
 - 首页路线卡片底部的组件图标由 `build/build.py` 中的 `MODULE_SERVICES` 决定。
 - 构建时校验每站“画面数 = 字幕数”。
-- 待办：除 Foundry 原有 3 站外，“文档中心”目前只写章节名，官方链接用的是 Microsoft Learn 搜索入口；对照文档中心目录后在 `build/routes.py` 的 `doc` / `off` 字段替换为具体页面。
+- 待办：`DOC_SLUGS` 中有几站是近似匹配（同一页面被多站共用，或文档站暂无对应页），可在文档站补页后替换。`routes.py` 中各站的 `off` 字段已不再渲染，可在后续清理时删除。
 - 官方图标：把图标放到 `build/brand_icons/<key>.svg` 后重新构建，即替换对应的线条图标。可用的 key：foundry aoai aisearch agentsvc speech docint translator vision safety apim monitor entra m365 copilot copilotstudio github vscode teams outlook word excel ppt graph fabric
 
 ### 给人物替换品牌 Logo
@@ -97,7 +97,7 @@ python3 verify.py
 - CSS 动画受 `prefers-reduced-motion` 控制：系统设置减少动态效果时，画面显示最后一帧，自动轮播停用。
 - 仅在页面生命周期内保留“看过”的站点标记；刷新即清空。
 - 对价格、配额、部署支持、预览状态及功能列表采用概念描述，后续可根据 docs-site 来源维护。
-- 文档中心章节以纯文字标注，不附内部 OneDrive / SharePoint 链接，避免公开发布个人站点地址。如需可点击的文档入口，应改为团队认可的公开或内部知识库地址。
+- 文档中心链接指向公开的 docs.lunalight.top 页面；不使用内部 OneDrive / SharePoint 链接。
 - 构建和静态结构已通过 `verify.py`。悬停说明卡与点击展开通过注入事件验证，尚未在真实鼠标环境下做完整回归。
 
 设计参考 [Azure Animations](https://azureanimations.github.io/index.html?lang=en) 的讲述方式，但所有 HTML 页面结构、画面与故事独立重画。

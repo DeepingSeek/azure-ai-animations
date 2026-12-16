@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """10 条学习路线的数据。文字一律 '中文|English'。
-说明：除 Foundry 原有 3 站外，官方链接暂用 Microsoft Learn 搜索入口，待对照文档中心目录后替换为具体页面。
+说明：每站的文档中心链接由文件末尾的 DOC_SLUGS 生成；`off` 字段已不再渲染（页面上不显示官方链接）。
 动画里不写价格、配额数值和区域清单。"""
 from urllib.parse import quote
 
@@ -671,3 +671,60 @@ ROUTES.append(dict(
            ["公司已有 GitHub Copilot Business 操作手册可参考。|See the internal GitHub Copilot Business handbook."],
            ("https://docs.github.com/copilot/managing-copilot", "GitHub Docs: Managing Copilot")),
     ]))
+
+# ------------------------------------------------------------ 文档中心链接
+# 每站的“文档中心”链接 = DOC_BASE + 文档站页面的 slug（与 docs-site 页面 front matter 的 slug 一致）。
+# 键为 (路线 id, 站点 slug)。站点已在上面写了 doc 的（Foundry 3 站）保持不变。
+DOC_BASE = "https://docs.lunalight.top/article/"
+DOC_SLUGS = {
+    ("foundry", "platform"): "foundry-platform-overview",
+    ("foundry", "catalog"): "foundry-model-catalog",
+    ("foundry", "customize"): "foundry-model-selection-lifecycle",
+    ("foundry", "model-agent"): "foundry-agent-types",
+    ("rag", "why"): "rag-reference-architecture",
+    ("rag", "ingest"): "rag-chunking-vectorization",
+    ("rag", "index"): "search-index-fields",
+    ("rag", "hybrid"): "search-retrieval-types",
+    ("rag", "agentic"): "rag-reference-architecture",
+    ("agents", "anatomy"): "agents-anatomy-loop",
+    ("agents", "run-loop"): "agents-anatomy-loop",
+    ("agents", "tools"): "agents-tool-calling",
+    ("agents", "multi"): "agents-single-vs-multi",
+    ("agents", "ship"): "foundry-hosted-agent",
+    ("ai-services", "when"): "choose-azure-ai-service",
+    ("ai-services", "speech"): "speech-overview",
+    ("ai-services", "language"): "language-overview",
+    ("ai-services", "docint"): "document-intelligence-overview",
+    ("ai-services", "vision"): "vision-overview",
+    ("capacity", "quota"): "aoai-quotas-rate-limits",
+    ("capacity", "429"): "aoai-quotas-rate-limits",
+    ("capacity", "gateway"): "arch-pattern-selection",
+    ("capacity", "cost"): "foundry-billing-cost",
+    ("eval", "eval-loop"): "eval-release-gates",
+    ("eval", "guardrails"): "foundry-guardrail-policy",
+    ("eval", "tracing"): "foundry-tracing-monitoring",
+    ("eval", "registry"): "m365-agent-lifecycle",
+    ("fde", "discover"): "fde-discovery-method",
+    ("fde", "score"): "fde-use-case-scoring",
+    ("fde", "poc"): "fde-success-metrics-acceptance",
+    ("fde", "ready"): "fde-production-readiness-checklist",
+    ("fde", "ops"): "fde-handover-hypercare",
+    ("cases", "scenarios"): "scenario-comparison",
+    ("cases", "paths"): "mvp-lab-overview",
+    ("cases", "samples"): "first-model-and-agent",
+    ("m365", "chat-vs"): "m365-chat-vs-copilot-studio",
+    ("m365", "one-task"): "m365-scenario-acceptance",
+    ("m365", "grounding"): "m365-request-flow",
+    ("m365", "extend"): "m365-agent-build-options",
+    ("m365", "admin"): "m365-agent-lifecycle",
+    ("github", "plans"): "copilot-plans-tool-selection",
+    ("github", "surfaces"): "copilot-overview-capabilities",
+    ("github", "agent-loop"): "copilot-agent-autonomous-dev",
+    ("github", "customize"): "copilot-customization-extensions",
+    ("github", "govern"): "copilot-enterprise-deployment-governance",
+}
+
+for _route in ROUTES:
+    for _station in _route["stations"]:
+        if _station["doc"] is None:
+            _station["doc"] = DOC_BASE + DOC_SLUGS[(_route["id"], _station["slug"])]

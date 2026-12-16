@@ -217,7 +217,6 @@ def build_route(r):
             refs += '<p>%s<span>%s <a href="%s">%s</a></span></p>' % (icon_svg("file", 18), H("文档中心：|Docs center:"), s["doc"], s["doc"].rsplit("/", 1)[1])
         else:
             refs += '<p>%s<span>%s %s</span></p>' % (icon_svg("file", 18), H("文档中心章节：|Docs center chapter:"), H(r["chapter"]))
-        refs += '<p>%s<span>%s <a href="%s">%s</a></span></p>' % (icon_svg("link", 18), H("官方：|Official:"), s["off"][0], esc(s["off"][1]))
         refs += '<p>%s<span>%s</span></p>' % (icon_svg("clock", 18), H("核对日期 %s。价格、配额与区域等易变信息以官方页面为准。|Last checked %s. Prices, quotas and regions: see official pages." % (LAST_CHECKED, LAST_CHECKED)))
         prev_b = '<button type="button" data-go="prev">← %s</button>' % H(sts[k - 1]["short"]) if k > 0 else '<span></span>'
         next_b = '<button type="button" data-go="next">%s →</button>' % H(sts[k + 1]["short"]) if k + 1 < N else ''
