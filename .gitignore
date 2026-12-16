@@ -1,0 +1,13 @@
+# Python 缓存
+__pycache__/
+*.pyc
+
+# 系统与编辑器文件
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+
+# 本机图标库或私有素材不进入仓库（见 README 的 AZURE_ICON_LIB 说明）
+build/brand_icons/*
+!build/brand_icons/.gitkeep
