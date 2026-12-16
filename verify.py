@@ -5,14 +5,19 @@ from bs4 import BeautifulSoup
 sys.path.insert(0,str(pathlib.Path(__file__).resolve().parent/'build'))
 from routes import ROUTES
 from logos import VENDORS, logo_url
+from brand import ICON_PATHS, brand_url
+from build import MODULE_SERVICES
 from cast import CAST
 P=pathlib.Path(__file__).resolve().parent
 # 首页 10 个房间（房间 id），以及对应的路线目录（案例房间 oss 的路线目录是 cases）
 ROOMS=['foundry','rag','agents','ai-services','capacity','eval','fde','oss','m365','github']
 ROUTE_DIR={'oss':'cases'}
 expected_logo_urls = {logo_url(slug) for slug in VENDORS}
+expected_brand_urls = {brand_url(key) for key in ICON_PATHS}
 assert len(expected_logo_urls)==13 and None not in expected_logo_urls
+assert len(expected_brand_urls)==len(ICON_PATHS) and '' not in expected_brand_urls
 seen_logo_urls = set()
+seen_brand_urls = set()
 SUB={r['id']:r for r in ROUTES}
 assert set(SUB)=={ROUTE_DIR.get(m,m) for m in ROOMS}, 'route ids do not match rooms'
 assert sum(len(r['stations']) for r in ROUTES)==48
@@ -31,7 +36,10 @@ for path in PAGES:
     for image in s.select('image[href]'):
         href=image['href']
         if href.startswith(('http:', 'https:')):
-            assert href in expected_logo_urls,(path, 'unexpected external image', href)
+            assert href in expected_logo_urls or href in expected_brand_urls,(path, 'unexpected external image', href)
+            if href in expected_brand_urls:
+                assert image.get('preserveaspectratio')=='xMidYMid meet',(path, 'brand icon aspect ratio', href)
+                seen_brand_urls.add(href)
     assert 'localStorage' not in html and 'speechSynthesis' not in html
     assert '从这里开始' not in html and '星河科技' not in html
     assert 'lang-en' in html and 'lang-zh' in html
@@ -53,6 +61,11 @@ for path in PAGES:
         for card in cards:
             room=card['data-route']
             assert card['href']==room+'/index.html' and room in SUB,(card['href'],'route card link')
+            module='oss' if room=='cases' else room
+            expected=[brand_url(key) for key in MODULE_SERVICES[module]]
+            assert all(expected),(module,'unknown brand icon alias')
+            images=[image['href'] for image in card.select('.svc-row image[href]')]
+            assert images==expected,(module,'missing or incorrect service icons',images,expected)
         for rid in ROOMS:
             room=s.select_one('.floor-room[data-room="%s"]'%rid)
             assert room and room.select_one('.bub'),(rid,'room dialogue bubble missing')
@@ -79,4 +92,5 @@ for path in PAGES:
         assert sum(len(p.select('.cap')) for p in panels)==sum(len(st['caps']) for st in r['stations'])
         assert not s.select('a[href*="stops/"]'),(rid,'legacy link')
 assert seen_logo_urls==expected_logo_urls,('Logo URLs missing from site', expected_logo_urls-seen_logo_urls)
-print('PASS: 11 HTML files, 10 rooms, 48 stations, 172 frames, 13 linked logos, 11 JS syntax checks')
+assert seen_brand_urls==expected_brand_urls,('Brand icon URLs missing from site', expected_brand_urls-seen_brand_urls)
+print('PASS: 11 HTML files, 10 rooms, 48 stations, 172 frames, 13 vendor logos, 20 service icons, 11 JS syntax checks')

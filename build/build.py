@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
-"""Regenerate the complete standalone animations module: python build/build.py.
-All HTML, CSS, JS and SVG are embedded. Does not require icons, a CDN or storage.
+"""Regenerate the animations site: python build/build.py.
+HTML, CSS and JS are local; brand and vendor logos are loaded from external URLs.
 """
 import html, json, os, pathlib
 from routes import ROUTES as SUB_ROUTES

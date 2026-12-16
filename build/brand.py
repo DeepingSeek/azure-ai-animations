@@ -1,56 +1,50 @@
 # -*- coding: utf-8 -*-
-"""官方品牌图标：构建时从本机 Azure 图标库读取 SVG（按 aliases.json 的短名），内联进页面。
+"""首页服务图标：外链 Azure-Icon-Library 的固定版本，不复制 SVG 资源。"""
+import html
+from urllib.parse import quote
 
-- 库路径只由环境变量 AZURE_ICON_LIB 指定；未设置时不读取图标库，页面使用原创替代画面。
-  公开仓库默认不包含 Microsoft 官方图标，避免把官方图标随页面发布到 GitHub。
-- 不复制图标文件进本仓库；产物仍是自包含 HTML（无外部请求）。
-- 别名不存在或库不可用时返回空串，调用方回退到原有画面。
-- 同一页面多次内联同一图标时，给 SVG 内部的 id 加唯一前缀，避免渐变引用冲突。
-"""
-import os, re, json, html, sys
+# 路径与 Azure-Icon-Library 对应版本的 aliases.json 一致。
+ICON_REVISION = "8dd410fc8c8a834ae2a79198f053b3f4e1ec7ad1"
+ICON_BASE = "https://raw.githubusercontent.com/DeepingSeek/Azure-Icon-Library/" + ICON_REVISION + "/icons/"
+ICON_PATHS = {
+    "agent": "azure/ai + machine learning/038470523-icon-service-Foundry-Agent-Service.svg",
+    "model": "azure/ai + machine learning/038470614-icon-service-Foundry-Models.svg",
+    "foundry": "azure/ai + machine learning/035746832-icon-service-AI-Foundry.svg",
+    "search": "azure/general/10834-icon-service-Search.svg",
+    "safety": "azure/ai + machine learning/03390-icon-service-Content-Safety.svg",
+    "language": "azure/ai + machine learning/02876-icon-service-Language.svg",
+    "translator": "azure/ai + machine learning/00800-icon-service-Translator-Text.svg",
+    "speech": "azure/ai + machine learning/00797-icon-service-Speech-Services.svg",
+    "vision": "azure/ai + machine learning/00792-icon-service-Computer-Vision.svg",
+    "aoai": "azure/ai + machine learning/03438-icon-service-Azure-OpenAI.svg",
+    "appinsights": "azure/devops/00012-icon-service-Application-Insights.svg",
+    "apim": "azure/devops/10042-icon-service-API-Management-Services.svg",
+    "monitor": "azure/management + governance/00001-icon-service-Monitor.svg",
+    "teams": "office/teams_48x1.svg",
+    "outlook": "office/outlook_48x1.svg",
+    "word": "office/word_48x1.svg",
+    "excel": "office/excel_48x1.svg",
+    "powerpoint": "office/powerpoint_48x1.svg",
+    "sharepoint": "office/sharepoint_48x1.svg",
+    "github": "github/github-mark.svg",
+}
 
-LIB = os.environ.get("AZURE_ICON_LIB", "")
-_aliases_cache = None
-_svg_cache = {}
-_seq = [0]
 
-
-def _aliases():
-    global _aliases_cache
-    if _aliases_cache is None:
-        if not LIB:
-            _aliases_cache = {}
-            return _aliases_cache
-        p = os.path.join(LIB, "aliases.json")
-        try:
-            with open(p, encoding="utf-8") as f:
-                _aliases_cache = json.load(f)
-        except OSError:
-            print("warning: 找不到图标库 aliases.json（%s），品牌图标回退为原画面" % p, file=sys.stderr)
-            _aliases_cache = {}
-    return _aliases_cache
+def brand_url(key):
+    """返回原始 SVG 的固定版本 URL；未知别名返回空字符串。"""
+    path = ICON_PATHS.get(key)
+    return ICON_BASE + quote(path, safe="/") if path else ""
 
 
 def brand_svg(key, size=24, extra="", label=""):
-    """返回内联 <svg>。key 为 aliases.json 中的短名；找不到时返回 ""。
-    extra 可放 x / y / style 等属性；viewBox 保持原样，等比缩放，不裁剪、不变形。"""
-    entry = _aliases().get(key)
-    if not entry:
+    """返回带外链图片的 SVG；在 HTML 和 SVG 场景中均保持图标原始比例。"""
+    url = brand_url(key)
+    if not url:
         return ""
-    if key not in _svg_cache:
-        path = os.path.join(LIB, "icons", entry["path"])  # aliases.json 的 path 相对于库内 icons/
-        with open(path, encoding="utf-8") as f:
-            src = f.read()
-        m = re.search(r'<svg[^>]*?viewBox="([^"]+)"[^>]*>(.*)</svg>', src, re.S)
-        if not m:
-            raise ValueError("无法解析 SVG：%s" % path)
-        _svg_cache[key] = (m.group(1), m.group(2))
-    vb, inner = _svg_cache[key]
-    _seq[0] += 1
-    pfx = "b%d-" % _seq[0]
-    for i in set(re.findall(r'\bid="([^"]+)"', inner)):
-        inner = (inner.replace('id="%s"' % i, 'id="%s%s"' % (pfx, i))
-                 .replace("url(#%s)" % i, "url(#%s%s)" % (pfx, i))
-                 .replace('href="#%s"' % i, 'href="#%s%s"' % (pfx, i)))
-    return ('<svg class="brand" %s width="%s" height="%s" viewBox="%s" role="img" aria-label="%s">%s</svg>'
-            % (extra, size, size, vb, html.escape(label or key, quote=True), inner))
+    label = html.escape(label or key, quote=True)
+    return (
+        '<svg class="brand" %s width="%s" height="%s" viewBox="0 0 %s %s" '
+        'role="img" aria-label="%s"><image href="%s" width="%s" height="%s" '
+        'preserveAspectRatio="xMidYMid meet"/></svg>'
+        % (extra, size, size, size, size, label, html.escape(url, quote=True), size, size)
+    )
