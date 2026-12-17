@@ -1,0 +1,42 @@
+name: Refresh Azure OpenAI pricing
+
+on:
+  schedule:
+    - cron: "30 18 * * *"  # 02:30 Asia/Shanghai (UTC+8); GitHub cron is UTC.
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: refresh-pricing
+  cancel-in-progress: false
+
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Unit tests
+        run: python -m unittest discover -s scripts -p "test_*.py"
+
+      # A failed fetch exits non-zero and the existing file stays in place.
+      - name: Fetch prices
+        run: python scripts/fetch_azure_prices.py
+
+      - name: Commit prices if changed
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add pricing/data/prices.json
+          if git diff --cached --quiet; then
+            echo "No price changes to commit."
+            exit 0
+          fi
+          git commit -m "chore: 更新 Azure OpenAI 价格数据"
+          git push
