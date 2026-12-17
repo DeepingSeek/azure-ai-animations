@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Azure OpenAI 价格速查（中文版）</title>
-  <meta name="description" content="Azure OpenAI 模型按量价格的中文速查页，数据来自 Azure Retail Prices API，每天检查，价格有变动时更新。">
+  <meta name="description" content="Azure OpenAI 模型按量价格的中文速查页，按模型查看输入、输出、缓存价格，并可估算每月费用。数据来自 Azure Retail Prices API，每天检查，价格有变动时更新。">
   <link rel="icon" href="data:,">
   <script>
     // Apply saved theme before first paint to avoid a flash of the wrong colors.
@@ -24,7 +24,7 @@
         <div>
           <p class="eyebrow">中文速查 · 按量付费（Pay-as-you-go）</p>
           <h1>Azure OpenAI 价格速查</h1>
-          <p class="lead">标准价格以美元计价，每天自动检查一次，价格有变动时更新。</p>
+          <p class="lead">按模型查看单价，并估算每月费用。标准价格以美元计价，每天自动检查一次。</p>
         </div>
         <button id="theme" type="button" class="icon-btn" aria-label="切换深色模式" title="切换深色模式">
           <svg class="i-moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>
@@ -61,62 +61,120 @@
       <div class="search">
         <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7" fill="none" stroke="currentColor" stroke-width="2"/><path d="M20 20l-3.5-3.5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
         <label class="sr-only" for="q">搜索模型、SKU 或计量项</label>
-        <input id="q" type="search" placeholder="搜索模型、SKU 或计量项，如 gpt 4o、embedding、Batch" autocomplete="off">
+        <input id="q" type="search" placeholder="搜索模型，如 gpt-5 mini、o 系列、embedding" autocomplete="off">
       </div>
 
       <div class="chips" id="chips" role="group" aria-label="产品系列快捷筛选"></div>
 
-      <div class="selects">
-        <label class="field">
+      <div class="filter-row">
+        <label class="field region">
           <span>区域</span>
           <select id="region"></select>
         </label>
-        <label class="field">
-          <span>部署方式</span>
-          <select id="deploy"></select>
-        </label>
-        <label class="field">
-          <span>产品系列</span>
-          <select id="product"></select>
-        </label>
+        <div class="field">
+          <span id="deploy-label">计价方式</span>
+          <div class="seg" id="seg" role="radiogroup" aria-labelledby="deploy-label">
+            <button type="button" role="radio" data-deploy="全球" aria-checked="true">全球</button>
+            <button type="button" role="radio" data-deploy="数据区" aria-checked="false">数据区</button>
+            <button type="button" role="radio" data-deploy="区域" aria-checked="false">区域</button>
+            <button type="button" role="radio" data-deploy="批处理" aria-checked="false">批处理</button>
+          </div>
+        </div>
         <button id="reset" type="button" class="btn-ghost">清空筛选</button>
       </div>
     </section>
 
-    <p class="result-line" id="result-line" aria-live="polite"></p>
+    <div class="layout">
+      <section class="models" aria-labelledby="models-title">
+        <div class="section-head">
+          <h2 id="models-title">模型价格</h2>
+          <span class="hint">单位：美元 / 每百万 tokens</span>
+        </div>
+        <p class="result-line" id="model-line" aria-live="polite"></p>
+        <div class="cards" id="cards"></div>
+      </section>
 
-    <div class="table-wrap">
-      <table>
-        <thead>
-          <tr>
-            <th scope="col">产品系列</th>
-            <th scope="col">模型 / SKU</th>
-            <th scope="col">计量项</th>
-            <th scope="col">标签</th>
-            <th scope="col" class="num">价格（USD）</th>
-            <th scope="col">计价单位</th>
-            <th scope="col">区域</th>
-            <th scope="col">生效日期</th>
-          </tr>
-        </thead>
-        <tbody id="rows"></tbody>
-      </table>
+      <aside class="estimator" id="estimator" aria-labelledby="est-title">
+        <div class="est-card">
+          <h2 id="est-title">成本估算</h2>
+          <label class="field">
+            <span>模型</span>
+            <select id="est-model"></select>
+          </label>
+          <div class="est-grid">
+            <label class="field">
+              <span>每月输入（万 tokens）</span>
+              <input id="est-in" type="number" min="0" step="1" value="100" inputmode="decimal">
+            </label>
+            <label class="field">
+              <span>每月输出（万 tokens）</span>
+              <input id="est-out" type="number" min="0" step="1" value="20" inputmode="decimal">
+            </label>
+          </div>
+          <label class="field">
+            <span>输入中缓存命中的比例（%，可不填）</span>
+            <input id="est-cache" type="number" min="0" max="100" step="1" value="0" inputmode="decimal">
+          </label>
+          <label class="field">
+            <span>汇率（¥ / $，可不填）</span>
+            <input id="est-rate" type="number" min="0" step="0.01" inputmode="decimal" placeholder="例如 7.20">
+          </label>
+
+          <div class="est-result" aria-live="polite">
+            <p class="est-total">
+              <span class="est-usd" id="est-usd">—</span>
+              <span class="est-cny" id="est-cny"></span>
+            </p>
+            <ul class="est-detail" id="est-detail"></ul>
+          </div>
+          <p class="est-note">结果仅供参考，不含税费、折扣、预留容量和最低消费。汇率由您自行填写，不代表官方汇率。</p>
+        </div>
+      </aside>
     </div>
 
-    <div class="more">
-      <button id="more" type="button" class="btn-ghost wide" hidden>显示更多</button>
-    </div>
+    <details class="all-sku" id="all-sku">
+      <summary>
+        <span>全部 SKU 明细</span>
+        <span class="sum-count" id="sku-count"></span>
+      </summary>
+      <div class="sku-tools">
+        <label class="field">
+          <span>计价方式</span>
+          <select id="table-deploy"></select>
+        </label>
+        <p class="result-line" id="result-line" aria-live="polite"></p>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th scope="col">产品系列</th>
+              <th scope="col">模型 / SKU</th>
+              <th scope="col">计量项</th>
+              <th scope="col">标签</th>
+              <th scope="col" class="num">价格（USD）</th>
+              <th scope="col">计价单位</th>
+              <th scope="col">区域</th>
+              <th scope="col">生效日期</th>
+            </tr>
+          </thead>
+          <tbody id="rows"></tbody>
+        </table>
+      </div>
+      <div class="more">
+        <button id="more" type="button" class="btn-ghost wide" hidden>显示更多</button>
+      </div>
+    </details>
 
     <section class="notes" aria-labelledby="notes-title">
       <h2 id="notes-title">使用说明</h2>
       <ul>
-        <li><strong>快捷筛选</strong>：点击上方产品系列标签即可切换；搜索框支持多个关键词同时匹配，如“gpt 4o 全球”。</li>
-        <li><strong>复制 SKU</strong>：点击“模型 / SKU”旁的“复制”，可直接粘贴到账单或配置文件中对照。</li>
-        <li><strong>部署方式</strong>根据 SKU 和计量项名称推断：全球（Global）、数据区（Data Zone）、区域（Regional）、批处理（Batch）、微调（Fine-tuning）、预配（Provisioned）。推断可能不完整，请以原始名称为准。</li>
-        <li><strong>标签</strong>中的输入、输出、缓存输入等同样由名称推断。</li>
-        <li>“模型 / SKU”和“计量项”列保留 Azure 原始英文名称，便于与账单对照。</li>
+        <li><strong>模型价格</strong>按模型整理输入、输出和缓存输入的单价，默认显示“全球”计价方式，可在上方切换。</li>
+        <li><strong>成本估算</strong>根据您填写的每月用量计算费用。点击模型卡片上的“用于估算”，可直接带入该模型。</li>
+        <li><strong>SKU 明细</strong>展开模型卡片或页面底部的明细，可复制 SKU，便于与账单对照。</li>
+        <li><strong>计价方式</strong>根据 SKU 和计量项名称推断：全球、数据区、区域、批处理等。推断可能不完整，请以原始名称为准。</li>
+        <li>“模型 / SKU”和“计量项”保留 Azure 原始英文名称。模型名由 SKU 名称整理而来，可能与官方命名略有出入。</li>
         <li>区域名称为中文译名，部分译名为本页整理，未经 Microsoft 确认。</li>
-        <li>人民币参考价需要自行设定汇率（见 <code>app.js</code> 中的 <code>CNY_PER_USD</code>），默认不显示。</li>
       </ul>
     </section>
   </main>

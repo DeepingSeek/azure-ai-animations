@@ -1,13 +1,13 @@
 // Azure OpenAI price lookup: plain JS, no build step.
 // Data: data/prices.json (written daily by scripts/fetch_azure_prices.py).
 
-// Optional reference rate for a CNY column. Official prices are USD only, so this
-// stays null (column hidden) until you set a rate. It is not an official quote.
-const CNY_PER_USD = null;
-
 const DATA_URL = "data/prices.json";
 const PAGE = 200;
 const DEFAULT_REGION = "eastus2";
+const DEFAULT_DEPLOY = "全球";
+const FX_KEY = "pricing-fx";
+const DEPLOYS = ["全球", "数据区", "区域", "批处理"];
+const PRICE_KINDS = ["输入", "输出", "缓存输入"];
 
 const PRODUCT_LABELS = {
   "Azure OpenAI GPT5": "GPT-5 系列",
@@ -96,26 +96,46 @@ const UNIT_LABELS = {
   "1/Month": "每月",
 };
 
-const DEPLOY_ORDER = ["全球", "数据区", "区域", "批处理", "微调", "预配", "其他"];
+// Tokens after which the model name ends in the SKU, e.g. "5 mini pp cd Inp Gl" -> "5 mini".
+const SKU_MARK = /\s(pp|cd|inp|input|opt|outp|output|gl|glbl|global|dz|dzone|regnl|rgnl|regional|batch|ft|ptu|cached|cchd|hstng|trng|dev|ep)(?=\s|$)/i;
 
 const state = {
-  items: [],
-  filtered: [],
+  items: [],     // all rows, with labels added
+  product: "",   // product series chosen in the chips
+  q: "",         // search text
+  region: "",    // region code
+  deploy: DEFAULT_DEPLOY, // pricing type used for the model cards
+  tableDeploy: "", // pricing type filter for the SKU table
+  cards: [],     // model groups shown as cards (and offered to the estimator)
+  filtered: [],  // SKU rows shown in the table
   shown: 0,
 };
 
 const el = {
   q: document.getElementById("q"),
-  product: document.getElementById("product"),
+  chips: document.getElementById("chips"),
   region: document.getElementById("region"),
-  deploy: document.getElementById("deploy"),
+  seg: document.getElementById("seg"),
   reset: document.getElementById("reset"),
+  cards: document.getElementById("cards"),
+  modelLine: document.getElementById("model-line"),
+  estimator: document.getElementById("estimator"),
+  estModel: document.getElementById("est-model"),
+  estIn: document.getElementById("est-in"),
+  estOut: document.getElementById("est-out"),
+  estCache: document.getElementById("est-cache"),
+  estRate: document.getElementById("est-rate"),
+  estUsd: document.getElementById("est-usd"),
+  estCny: document.getElementById("est-cny"),
+  estDetail: document.getElementById("est-detail"),
+  allSku: document.getElementById("all-sku"),
+  skuCount: document.getElementById("sku-count"),
+  tableDeploy: document.getElementById("table-deploy"),
   rows: document.getElementById("rows"),
   more: document.getElementById("more"),
   updated: document.getElementById("updated"),
   count: document.getElementById("count"),
   resultLine: document.getElementById("result-line"),
-  chips: document.getElementById("chips"),
   theme: document.getElementById("theme"),
   top: document.getElementById("top"),
   toast: document.getElementById("toast"),
@@ -125,13 +145,13 @@ const usd = new Intl.NumberFormat("zh-CN", {
   style: "currency",
   currency: "USD",
   minimumFractionDigits: 2,
-  maximumFractionDigits: 6,
+  maximumFractionDigits: 4,
 });
 const cny = new Intl.NumberFormat("zh-CN", {
   style: "currency",
   currency: "CNY",
   minimumFractionDigits: 2,
-  maximumFractionDigits: 6,
+  maximumFractionDigits: 2,
 });
 
 function escapeHtml(value) {
@@ -151,17 +171,17 @@ function deployOf(item) {
   if (/(^|[\s\-_])(ft|dev ft)([\s\-_]|$)|fine|training|trng|hstng/.test(text)) return "微调";
   if (/data ?zone|dzone|\bdz\b/.test(text)) return "数据区";
   if (/regnl|regional|rgnl|\bEP\b/i.test(text)) return "区域";
-  if (/glbl|global/.test(text)) return "全球";
+  if (/glbl|\bgl\b|global/.test(text)) return "全球";
   return "其他";
 }
 
 // Infer the direction or token kind (input, output, cached input, training).
 function kindOf(item) {
   const text = `${item.sku} ${item.meter}`.toLowerCase();
-  if (/cached|cchd/.test(text)) return "缓存输入";
+  if (/\bcd\b|cached|cchd/.test(text)) return "缓存输入";
   if (/training|trng/.test(text)) return "训练";
-  if (/outp|output/.test(text)) return "输出";
-  if (/inp|input/.test(text)) return "输入";
+  if (/\bopt\b|outp|output/.test(text)) return "输出";
+  if (/\binp\b|inp|input/.test(text)) return "输入";
   return "";
 }
 
@@ -174,6 +194,45 @@ function prepare(raw) {
     deploy: deployOf(item),
     kind: kindOf(item),
   }));
+}
+
+// The model name is the SKU up to its first pricing marker.
+function baseName(item) {
+  const sku = String(item.sku || "").trim();
+  const at = sku.search(SKU_MARK);
+  const base = (at > 0 ? sku.slice(0, at) : sku).trim();
+  return base || sku;
+}
+
+function displayName(item, base) {
+  const isGpt = item.product.includes("GPT");
+  return isGpt && /^\d/.test(base) ? `GPT-${base}` : base;
+}
+
+// Group 1M-token rows into one card per product + model.
+function buildGroups(rows) {
+  const map = new Map();
+  for (const item of rows) {
+    if (item.unit !== "1M" || !PRICE_KINDS.includes(item.kind)) continue;
+    const base = baseName(item);
+    const key = `${item.product}|${base}`;
+    let group = map.get(key);
+    if (!group) {
+      group = {
+        key,
+        product: item.product,
+        productLabel: item.productLabel,
+        name: displayName(item, base),
+        deploys: {},
+        rows: [],
+      };
+      map.set(key, group);
+    }
+    group.rows.push(item);
+    const prices = (group.deploys[item.deploy] ||= {});
+    if (prices[item.kind] === undefined) prices[item.kind] = item.price;
+  }
+  return [...map.values()];
 }
 
 function fillSelect(select, options, firstLabel) {
@@ -192,10 +251,6 @@ function fillSelect(select, options, firstLabel) {
 
 function buildFilters(items) {
   const productCodes = [...new Set(items.map((i) => i.product))];
-  const products = productCodes.map((p) => [p, PRODUCT_LABELS[p] || p]);
-  fillSelect(el.product, products, "全部产品系列");
-
-  // Quick-filter chips: "全部" first, then one chip per product series present in the data.
   el.chips.innerHTML = "";
   el.chips.appendChild(makeChip("", "全部"));
   for (const code of productCodes) {
@@ -206,13 +261,14 @@ function buildFilters(items) {
   const regions = regionCodes
     .map((code) => [code, REGION_LABELS[code] || code])
     .sort((a, b) => a[1].localeCompare(b[1], "zh-CN"));
-  fillSelect(el.region, regions, "全部区域");
-  if (regionCodes.includes(DEFAULT_REGION)) el.region.value = DEFAULT_REGION;
+  fillSelect(el.region, regions, "请选择区域");
+  if (regionCodes.includes(DEFAULT_REGION)) state.region = DEFAULT_REGION;
+  el.region.value = state.region;
 
   fillSelect(
-    el.deploy,
-    DEPLOY_ORDER.map((d) => [d, d]),
-    "全部部署方式",
+    el.tableDeploy,
+    [...DEPLOYS, "微调", "预配", "其他"].map((d) => [d, d]),
+    "全部计价方式",
   );
 }
 
@@ -224,60 +280,207 @@ function makeChip(value, label) {
   btn.textContent = label;
   btn.setAttribute("aria-pressed", "false");
   btn.addEventListener("click", () => {
-    el.product.value = value;
-    applyFilters();
+    state.product = value;
+    render();
   });
   return btn;
 }
 
-function syncChips() {
+function renderChips() {
   for (const chip of el.chips.querySelectorAll(".chip")) {
-    chip.setAttribute("aria-pressed", String(chip.dataset.value === el.product.value));
+    chip.setAttribute("aria-pressed", String(chip.dataset.value === state.product));
   }
 }
 
-function applyFilters() {
-  const q = el.q.value.trim().toLowerCase();
-  const product = el.product.value;
-  const region = el.region.value;
-  const deploy = el.deploy.value;
-
-  state.filtered = state.items.filter((item) => {
-    if (product && item.product !== product) return false;
-    if (region && item.region !== region) return false;
-    if (deploy && item.deploy !== deploy) return false;
-    if (q) {
-      const hay = `${item.product} ${item.productLabel} ${item.sku} ${item.meter} ${item.regionLabel} ${item.kind}`.toLowerCase();
-      if (!q.split(/\s+/).every((term) => hay.includes(term))) return false;
-    }
-    return true;
-  });
-  state.shown = 0;
-  el.rows.innerHTML = "";
-  syncChips();
-  renderMore();
-  updateResultLine();
+function renderSeg() {
+  for (const btn of el.seg.querySelectorAll("button")) {
+    btn.setAttribute("aria-checked", String(btn.dataset.deploy === state.deploy));
+  }
 }
 
-// Each cell carries data-label so the card layout on small screens can show it.
+// Filters shared by the cards and the table: product, region, search text.
+function baseMatch(item) {
+  if (state.product && item.product !== state.product) return false;
+  if (state.region && item.region !== state.region) return false;
+  if (state.q) {
+    const hay = `${item.product} ${item.productLabel} ${item.sku} ${item.meter} ${item.regionLabel} ${item.kind}`.toLowerCase();
+    if (!state.q.split(/\s+/).every((term) => hay.includes(term))) return false;
+  }
+  return true;
+}
+
+const PRODUCT_ORDER = Object.keys(PRODUCT_LABELS);
+
+function renderCards() {
+  if (!state.region) {
+    state.cards = [];
+    el.cards.innerHTML = `<p class="empty">请先在上方选择一个区域，即可查看该区域的模型价格。</p>`;
+    el.modelLine.textContent = "";
+    return;
+  }
+
+  const groups = buildGroups(state.items.filter(baseMatch))
+    .filter((g) => {
+      const p = g.deploys[state.deploy];
+      return p && (p["输入"] !== undefined || p["输出"] !== undefined);
+    })
+    .sort((a, b) => {
+      const pa = PRODUCT_ORDER.indexOf(a.product);
+      const pb = PRODUCT_ORDER.indexOf(b.product);
+      if (pa !== pb) return (pa < 0 ? 99 : pa) - (pb < 0 ? 99 : pb);
+      return a.name.localeCompare(b.name, "en", { numeric: true });
+    });
+
+  state.cards = groups;
+  el.cards.innerHTML = groups.length
+    ? groups.map(cardHtml).join("")
+    : `<p class="empty">该区域、该计价方式下暂无匹配的模型。可以清空筛选或换个关键词。</p>`;
+
+  const regionName = REGION_LABELS[state.region] || state.region;
+  el.modelLine.textContent = `${regionName} · ${state.deploy} · 共 ${groups.length} 个模型`;
+}
+
+function priceLine(label, value) {
+  if (value === undefined) {
+    return `<div class="price-row"><dt>${label}</dt><dd class="na">—</dd></div>`;
+  }
+  return `<div class="price-row"><dt>${label}</dt><dd>${escapeHtml(usd.format(value))}</dd></div>`;
+}
+
+function cardHtml(group) {
+  const p = group.deploys[state.deploy] || {};
+  const skuItems = group.rows.map((r) => `
+    <li>
+      <span class="sku-meta"><span class="tag">${escapeHtml(r.deploy)}</span>${r.kind ? `<span class="tag">${escapeHtml(r.kind)}</span>` : ""}</span>
+      <code>${escapeHtml(r.sku)}</code>
+      <span class="sku-price">${escapeHtml(usd.format(r.price))}</span>
+      <button type="button" class="copy" data-copy="${escapeHtml(r.sku)}" aria-label="复制 ${escapeHtml(r.sku)}">复制</button>
+    </li>`).join("");
+
+  return `
+    <article class="card" data-key="${escapeHtml(group.key)}">
+      <header class="card-head">
+        <span class="pill">${escapeHtml(group.productLabel)}</span>
+        <h3>${escapeHtml(group.name)}</h3>
+      </header>
+      <dl class="prices">
+        ${priceLine("输入", p["输入"])}
+        ${priceLine("输出", p["输出"])}
+        ${priceLine("缓存输入", p["缓存输入"])}
+      </dl>
+      <p class="unit">每百万 tokens</p>
+      <footer class="card-foot">
+        <button type="button" class="btn-small" data-est="${escapeHtml(group.key)}">用于估算</button>
+        <details class="sku-details">
+          <summary>SKU 明细（${group.rows.length}）</summary>
+          <ul class="sku-list">${skuItems}</ul>
+        </details>
+      </footer>
+    </article>`;
+}
+
+// ---------- 成本估算 ----------
+
+function renderEstimatorOptions() {
+  const current = el.estModel.value;
+  el.estModel.innerHTML = "";
+  if (state.cards.length === 0) {
+    const opt = document.createElement("option");
+    opt.value = "";
+    opt.textContent = "暂无可估算的模型";
+    el.estModel.appendChild(opt);
+    return;
+  }
+  // One optgroup per product series keeps a long list easy to scan.
+  const groups = new Map();
+  for (const g of state.cards) {
+    if (!groups.has(g.productLabel)) {
+      const og = document.createElement("optgroup");
+      og.label = g.productLabel;
+      groups.set(g.productLabel, og);
+      el.estModel.appendChild(og);
+    }
+    const opt = document.createElement("option");
+    opt.value = g.key;
+    opt.textContent = g.name;
+    groups.get(g.productLabel).appendChild(opt);
+  }
+  el.estModel.value = state.cards.some((g) => g.key === current) ? current : state.cards[0].key;
+}
+
+function numberOr(value, fallback) {
+  const n = Number(value);
+  return Number.isFinite(n) && n >= 0 ? n : fallback;
+}
+
+function renderEstimator() {
+  renderEstimatorOptions();
+  const group = state.cards.find((g) => g.key === el.estModel.value);
+  const inWan = numberOr(el.estIn.value, 0);
+  const outWan = numberOr(el.estOut.value, 0);
+  const cachePct = Math.min(100, numberOr(el.estCache.value, 0));
+  const rate = numberOr(el.estRate.value, 0);
+
+  if (!group) {
+    el.estUsd.textContent = "—";
+    el.estCny.textContent = "";
+    el.estDetail.innerHTML = `<li>请先选择一个有价格的模型。</li>`;
+    return;
+  }
+
+  const p = group.deploys[state.deploy] || {};
+  const pIn = p["输入"];
+  const pOut = p["输出"];
+  const pCache = p["缓存输入"];
+  const share = pCache === undefined ? 0 : cachePct / 100;
+
+  // Monthly volumes are entered in 万 tokens; 1 万 = 0.01 百万.
+  const inBlended = pIn === undefined ? 0 : (1 - share) * pIn + share * (pCache ?? pIn);
+  const inTotal = pIn === undefined ? 0 : (inWan / 100) * inBlended;
+  const outTotal = pOut === undefined ? 0 : (outWan / 100) * pOut;
+  const total = inTotal + outTotal;
+
+  el.estUsd.textContent = usd.format(total);
+  el.estCny.textContent = rate > 0 ? `≈ ${cny.format(total * rate)}` : "填写汇率可显示人民币";
+
+  const lines = [];
+  lines.push(`<li><span>输入费用</span><span>${pIn === undefined ? "该计价方式无输入价" : usd.format(inTotal)}</span></li>`);
+  if (share > 0 && pCache === undefined) {
+    lines.push(`<li class="est-hint"><span>提示</span><span>该模型没有缓存输入价，缓存比例未计入折扣。</span></li>`);
+  } else if (share > 0) {
+    lines.push(`<li><span>其中缓存部分</span><span>按 ${usd.format(pCache)} 计</span></li>`);
+  }
+  lines.push(`<li><span>输出费用</span><span>${pOut === undefined ? "该计价方式无输出价" : usd.format(outTotal)}</span></li>`);
+  el.estDetail.innerHTML = lines.join("");
+}
+
+// ---------- SKU 明细表 ----------
+
 function rowHtml(item) {
   const tags = [item.deploy, item.kind].filter(Boolean)
     .map((t) => `<span class="tag">${escapeHtml(t)}</span>`).join("");
-  let price = `<span class="price">${escapeHtml(usd.format(item.price))}</span>`;
-  if (CNY_PER_USD) {
-    price += `<span class="cny">≈ ${escapeHtml(cny.format(item.price * CNY_PER_USD))}（参考）</span>`;
-  }
   const sku = escapeHtml(item.sku);
   return `<tr>
     <td data-label="产品系列">${escapeHtml(item.productLabel)}</td>
     <td class="raw" data-label="模型 / SKU"><span class="sku-line"><span>${sku}</span><button type="button" class="copy" data-copy="${sku}" aria-label="复制 ${sku}">复制</button></span></td>
     <td class="raw" data-label="计量项">${escapeHtml(item.meter)}</td>
     <td data-label="标签">${tags}</td>
-    <td class="num" data-label="价格（USD）">${price}</td>
+    <td class="num" data-label="价格（USD）"><span class="price">${escapeHtml(usd.format(item.price))}</span></td>
     <td data-label="计价单位">${escapeHtml(item.unitLabel)}</td>
     <td data-label="区域">${escapeHtml(item.regionLabel)}</td>
     <td class="nowrap" data-label="生效日期">${escapeHtml(item.effective)}</td>
   </tr>`;
+}
+
+function renderTable() {
+  state.filtered = state.items.filter(
+    (item) => baseMatch(item) && (!state.tableDeploy || item.deploy === state.tableDeploy),
+  );
+  state.shown = 0;
+  el.rows.innerHTML = "";
+  renderMore();
+  updateResultLine();
+  el.skuCount.textContent = `${state.filtered.length} 条`;
 }
 
 function renderMore() {
@@ -295,6 +498,14 @@ function updateResultLine() {
     return;
   }
   el.resultLine.textContent = `符合条件 ${state.filtered.length} 条，已显示 ${state.shown} 条。`;
+}
+
+function render() {
+  renderChips();
+  renderSeg();
+  renderCards();
+  renderEstimator();
+  renderTable();
 }
 
 function formatUpdated(iso) {
@@ -320,10 +531,14 @@ async function load() {
     el.updated.textContent = formatUpdated(data.updated_at);
     el.count.textContent = `${state.items.length} 条`;
     buildFilters(state.items);
-    applyFilters();
+    restoreRate();
+    render();
   } catch (error) {
     el.updated.textContent = "加载失败";
-    el.resultLine.textContent = `无法读取 ${DATA_URL}：${error.message}`;
+    // Browsers block fetch() on file:// pages, so a double-clicked index.html cannot read the data.
+    el.modelLine.textContent = location.protocol === "file:"
+      ? "直接双击打开无法读取价格数据。请在 pricing 目录运行 python -m http.server 8000，然后访问 http://localhost:8000"
+      : `无法读取 ${DATA_URL}：${error.message}`;
   }
 }
 
@@ -359,31 +574,79 @@ async function copyText(text) {
   }
 }
 
-el.rows.addEventListener("click", (event) => {
-  const btn = event.target.closest(".copy");
-  if (btn) copyText(btn.dataset.copy);
+document.addEventListener("click", (event) => {
+  const copy = event.target.closest(".copy");
+  if (copy) {
+    copyText(copy.dataset.copy);
+    return;
+  }
+  const est = event.target.closest("[data-est]");
+  if (est) {
+    el.estModel.value = est.dataset.est;
+    renderEstimator();
+    showToast("已带入该模型，可在右侧估算费用");
+    if (window.innerWidth < 1000) {
+      el.estimator.scrollIntoView({ behavior: "smooth", block: "start" });
+    }
+  }
 });
 
 let timer = null;
 el.q.addEventListener("input", () => {
   clearTimeout(timer);
-  timer = setTimeout(applyFilters, 150);
+  timer = setTimeout(() => {
+    state.q = el.q.value.trim().toLowerCase();
+    render();
+  }, 150);
 });
-for (const select of [el.product, el.region, el.deploy]) {
-  select.addEventListener("change", applyFilters);
-}
+
+el.region.addEventListener("change", () => {
+  state.region = el.region.value;
+  render();
+});
+
+el.seg.addEventListener("click", (event) => {
+  const btn = event.target.closest("button[data-deploy]");
+  if (!btn) return;
+  state.deploy = btn.dataset.deploy;
+  render();
+});
+
+el.tableDeploy.addEventListener("change", () => {
+  state.tableDeploy = el.tableDeploy.value;
+  renderTable();
+});
+
 el.reset.addEventListener("click", () => {
   el.q.value = "";
-  el.product.value = "";
-  el.region.value = regionDefault();
-  el.deploy.value = "";
-  applyFilters();
+  state.q = "";
+  state.product = "";
+  state.region = DEFAULT_REGION;
+  el.region.value = state.region;
+  state.deploy = DEFAULT_DEPLOY;
+  state.tableDeploy = "";
+  el.tableDeploy.value = "";
+  render();
 });
+
 el.more.addEventListener("click", renderMore);
 
-function regionDefault() {
-  return [...el.region.options].some((o) => o.value === DEFAULT_REGION) ? DEFAULT_REGION : "";
+for (const input of [el.estModel, el.estIn, el.estOut, el.estCache]) {
+  input.addEventListener("input", renderEstimator);
+  input.addEventListener("change", renderEstimator);
 }
+
+// The exchange rate is typed by the user and kept in this browser only.
+function restoreRate() {
+  try {
+    const saved = localStorage.getItem(FX_KEY);
+    if (saved) el.estRate.value = saved;
+  } catch (e) {}
+}
+el.estRate.addEventListener("input", () => {
+  try { localStorage.setItem(FX_KEY, el.estRate.value); } catch (e) {}
+  renderEstimator();
+});
 
 // Theme: a manual choice is saved; otherwise the system setting is followed.
 function isDarkNow() {
