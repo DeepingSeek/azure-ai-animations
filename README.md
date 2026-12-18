@@ -5,7 +5,6 @@
 - 动画站：<https://deepingseek.github.io/azure-ai-animations/>
 - 文档中心：<https://docs.lunalight.top>（可按角色选择阅读路径）
 - 博客：<https://lunalight.top>
-- 价格速查（Azure OpenAI，中文）：<https://deepingseek.github.io/azure-ai-animations/pricing/>
 
 全站共 10 个模块、48 站、172 幅画面，中英双语。
 
@@ -37,7 +36,6 @@
 - 动画站不另起结论。讲解的事实以文档中心的对应页面为准，每站链接到相应的文档页。
 - 文档中心：<https://docs.lunalight.top>，每篇页面末尾列出参考来源。
 - 版本、价格、配额、区域、权限与功能的状态变化较快，动画中不写具体数值，请以官方资料为准。
-- 例外：[价格速查页](https://deepingseek.github.io/azure-ai-animations/pricing/)（`pricing/`）是 Azure OpenAI 按量价格的中文速查，数据由 `scripts/fetch_azure_prices.py` 每天从 Azure 公开价格接口抓取，只在价格变动时更新。页面顶部标注数据变动时间，并附免责声明，以 Azure 官方页面和账单为准。该页面以外的动画与讲解内容，仍不写具体数值。
 
 ## 说明
 
