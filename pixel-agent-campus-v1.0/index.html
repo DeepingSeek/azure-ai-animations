@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Eden 集团 · Pixel Agent Campus</title>
+<link rel="stylesheet" href="city/city.css" />
+</head>
+<body>
+<main class="stagewrap" aria-label="Eden 城市">
+  <canvas id="city" role="img" aria-label="Eden 集团像素城市地图"></canvas>
+  <div class="ov head">
+    <span class="eyebrow">L0 · 城市总览</span>
+    <h1>Eden 集团</h1>
+    <p>每栋楼是一家子公司。点击大楼进入，先看 2F 行业主营层，再看 1F 前台调度与 3F 支持治理。</p>
+    <div id="stats" class="stats"></div>
+  </div>
+  <div class="ov list"><div class="ov-h">子公司</div><div id="city-list"></div></div>
+  <div class="ov zoom">
+    <button type="button" id="z-in" aria-label="放大">+</button>
+    <button type="button" id="z-out" aria-label="缩小">−</button>
+    <button type="button" id="z-fit" aria-label="适应窗口"><svg viewBox="0 0 16 16"><path d="M2 6V2h4M10 2h4v4M14 10v4h-4M6 14H2v-4" fill="none" stroke="currentColor" stroke-width="1.5"/></svg></button>
+  </div>
+  <div class="tip" id="tip" hidden></div>
+  <div class="hint">悬停查看公司简介 · 点击大楼进入 · 拖动平移，滚轮缩放</div>
+  <div id="fade" class="fade"></div>
+</main>
+<script src="web/data/dsl.js"></script>
+<script src="web/data/base.js"></script>
+<script src="web/data/industries-a.js"></script>
+<script src="web/data/industries-b.js"></script>
+<script src="web/data/skills.js"></script>
+<script src="web/eden-data.js"></script>
+<script src="web/eden-floors.js"></script>
+<script src="city/core.js"></script>
+<script src="city/city.js"></script>
+<script src="city/city-ui.js"></script>
+</body>
+</html>

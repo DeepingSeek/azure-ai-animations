@@ -11,3 +11,8 @@ Thumbs.db
 # 本机图标库或私有素材不进入仓库（见 README 的 AZURE_ICON_LIB 说明）
 build/brand_icons/*
 !build/brand_icons/.gitkeep
+
+# 旧版本演示只保留在本地，不进入仓库，也不随 GitHub Pages 发布
+pixel-agent-campus-v0.5/
+pixel-agent-campus-v0.6/
+pixel-agent-campus-v0.7/

@@ -1,0 +1,66 @@
+/* 城市总览 · 明亮的白天像素城。仅作用于城市入口，不影响办公室。 */
+:root {
+  --ink: #263b52;
+  --muted: #587082;
+  --paper: #fffef7;
+  --line: #c8e7ee;
+  --green: #197c9c;
+  --ground: #77d8ee;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; }
+body { font-family: "Segoe UI", "Microsoft YaHei UI", "PingFang SC", system-ui, sans-serif; color: var(--ink); background: var(--ground); overflow: hidden; }
+.stagewrap { position: fixed; inset: 0; }
+#city { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
+.ov { position: absolute; z-index: 5; background: rgba(255, 254, 247, .97); border: 2px solid #fff; border-radius: 10px; box-shadow: 0 4px 0 rgba(38, 127, 152, .18), 0 10px 24px rgba(38, 111, 139, .18); }
+.head { left: 18px; top: 18px; width: 300px; padding: 18px; }
+.eyebrow { display: inline-flex; align-items: center; gap: 7px; color: var(--green); font-size: 11px; font-weight: 700; letter-spacing: .08em; }
+.eyebrow::before { content: ''; width: 7px; height: 7px; background: #ffb64a; box-shadow: 3px 3px 0 #ffdf86; }
+.head h1 { margin: 8px 0 5px; font-size: 23px; letter-spacing: .02em; line-height: 1.2; }
+.head p { margin: 0 0 14px; font-size: 12px; color: #53645b; line-height: 1.7; }
+.stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 5px; }
+.stats div { min-width: 0; background: #e7f6f7; border: 1px solid #d5edf1; border-radius: 4px; padding: 7px 5px; }
+.stats span { display: block; font-size: 11px; color: #68796d; }
+.stats b { display: block; margin-top: 2px; font-size: 16px; line-height: 1.1; color: #354d40; }
+.list { left: 18px; bottom: 18px; width: 300px; padding: 14px; }
+.ov-h { display: flex; align-items: center; gap: 7px; margin: 0 2px 9px; color: #4b6254; font-size: 12px; font-weight: 700; letter-spacing: .05em; }
+.ov-h::before { content: ''; width: 5px; height: 13px; background: #39b9d1; }
+#city-list { display: grid; grid-template-columns: 1fr 1fr; gap: 3px; }
+#city-list button { display: grid; grid-template-columns: 9px minmax(0, 1fr); gap: 1px 7px; align-items: center; min-width: 0; text-align: left; border: 1px solid transparent; background: transparent; border-radius: 4px; padding: 6px; cursor: pointer; font: inherit; color: inherit; }
+#city-list button:hover, #city-list button.on { background: #eaf8fb; border-color: #b8e3ee; }
+#city-list i { grid-row: span 2; width: 9px; height: 9px; border-radius: 2px; background: var(--c); }
+#city-list b { min-width: 0; overflow-wrap: anywhere; font-size: 12px; font-weight: 700; line-height: 1.3; }
+#city-list span { font-size: 10px; color: #65756a; line-height: 1.4; }
+.zoom { right: 18px; bottom: 18px; display: flex; flex-direction: column; gap: 3px; padding: 5px; }
+.zoom button { display: grid; place-items: center; width: 36px; height: 36px; border: 0; border-radius: 4px; background: transparent; cursor: pointer; font-size: 20px; color: #3e5749; }
+.zoom button:hover { background: #e4f7fb; }
+.zoom svg { width: 16px; height: 16px; }
+button:focus-visible { outline: 2px solid #3c7254; outline-offset: 2px; }
+.tip { position: absolute; z-index: 6; width: min(300px, calc(100vw - 24px)); background: #fffcf4; border: 1px solid #d6dfcf; border-top: 3px solid var(--c, #476d5c); border-radius: 6px; padding: 12px 14px; font-size: 12px; color: #43534a; box-shadow: 0 4px 0 rgba(79, 105, 78, .12), 0 10px 24px rgba(49, 73, 52, .15); line-height: 1.6; pointer-events: none; }
+.tip[hidden] { display: none; }
+.tip .tt-h { display: flex; align-items: center; gap: 8px; }
+.tip .tt-h i { width: 10px; height: 10px; border-radius: 2px; background: var(--c); }
+.tip .tt-h b { font-size: 15px; color: var(--ink); }
+.tip .tt-h span { color: var(--muted); }
+.tip p { margin: 6px 0; }
+.tip .tt-g { display: flex; gap: 12px; color: #607066; }
+.tip .tt-g b { font-size: 14px; color: var(--ink); }
+.tip .tt-go { margin-top: 6px; color: #476d5c; font-weight: 700; }
+.hint { position: absolute; left: 50%; transform: translateX(-50%); bottom: 18px; z-index: 4; font-size: 12px; color: #4b6052; background: rgba(255, 252, 244, .94); border: 1px solid rgba(105, 127, 105, .3); box-shadow: 0 3px 0 rgba(79, 105, 78, .12); padding: 7px 12px; border-radius: 5px; white-space: nowrap; }
+.fade { position: fixed; inset: 0; z-index: 20; background: #fffcf4; opacity: 0; pointer-events: none; transition: opacity .18s; }
+.fade.on { opacity: 1; pointer-events: auto; }
+@media (max-height: 700px) and (min-width: 761px) {
+  .list { top: 240px; overflow-y: auto; }
+  #city-list button { padding: 4px 6px; }
+}
+@media (max-width: 760px) {
+  .head { left: 12px; right: 12px; top: 12px; width: auto; padding: 12px 14px; }
+  .head h1 { margin: 4px 0; font-size: 19px; }
+  .head p { margin-bottom: 8px; font-size: 12px; }
+  .stats div { padding: 5px; }
+  .stats b { font-size: 14px; }
+  .list { left: 12px; bottom: 12px; width: min(270px, calc(100vw - 80px)); max-height: 35vh; padding: 10px; overflow-y: auto; }
+  .zoom { right: 12px; bottom: 12px; }
+  .hint { display: none; }
+}
+@media (prefers-reduced-motion: reduce) { .fade { transition: none; } }

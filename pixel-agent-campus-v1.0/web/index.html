@@ -1,0 +1,147 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Pixel Agent Campus · Eden</title>
+<link rel="stylesheet" href="engine/audio/mixer.css"><link rel="stylesheet" href="engine/boss-talk.css"><link rel="stylesheet" href="engine/chrome.css"><link rel="stylesheet" href="engine/editor-ui/editor-ui.css"><link rel="stylesheet" href="engine/scene-settings.css"><link rel="stylesheet" href="engine/style.css"><link rel="stylesheet" href="engine/welcome/welcome.css">
+<link rel="stylesheet" href="eden.css">
+</head>
+<body class="eden">
+<div class="eg-app">
+  <div class="eg-top" id="eg-top"></div>
+  <div class="eg-center">
+    <section class="stage-wrap" aria-label="Office">
+        <canvas id="stage"></canvas>
+        <p id="pack-notice" class="pack-notice" role="status" aria-live="polite" hidden></p>
+        <button type="button" id="camera-mode" class="cam-mode" data-mode="auto" aria-pressed="true" title="Camera. Middle-drag: move camera · wheel or pinch: zoom · drag: pan · WASD / arrows: pan · 0: fit the building · 1 or click here: back to Auto · B: walk as the Boss (then WASD / arrows walk, E interacts)">
+          <span class="cam-icon" aria-hidden="true"></span><span data-cam-label>Auto · drag to look</span>
+        </button>
+        <pre id="debug" class="debug" hidden aria-label="Debug view (press D to close)"></pre>
+        <aside id="away" class="away" hidden aria-live="polite" aria-label="While you were away">
+          <header><b>While you were away</b><span data-away-for></span><button type="button" data-away-close aria-label="Dismiss">×</button></header>
+          <ul data-away-list></ul>
+        </aside>
+        <div id="layout-editor" class="ed-root" hidden role="region" aria-label="Office editor"></div>
+        <aside id="drawer" class="drawer" hidden aria-label="Session record">
+          <header>
+            <img class="drawer-portrait" data-drawer-portrait alt="" hidden />
+            <div>
+              <b data-drawer-title></b>
+              <span data-drawer-sub></span>
+            </div>
+            <button type="button" class="snap" data-drawer-look hidden title="Choose how this project's agent looks">Look</button>
+            <button type="button" class="snap" data-drawer-terminal hidden title="Show this session's terminal">Terminal</button>
+            <button type="button" data-drawer-min aria-label="Minimise" aria-expanded="true" title="Minimise (keeps following)">–</button>
+            <button type="button" data-drawer-close aria-label="Close">×</button>
+          </header>
+          <ol data-drawer-list></ol>
+        </aside>
+        <aside id="look-editor" class="look-editor" hidden aria-label="Choose a look">
+          <header>
+            <b data-look-title></b>
+            <button type="button" data-look-close aria-label="Close">×</button>
+          </header>
+          <div data-look-packs class="look-packs"></div>
+          <div class="look-body">
+            <canvas data-look-preview width="96" height="128" aria-label="Preview"></canvas>
+            <div data-look-rows class="look-rows"></div>
+          </div>
+          <footer>
+            <span data-look-status class="look-status"></span>
+            <button type="button" class="snap" data-look-reset title="Go back to the generated look">Reset</button>
+            <button type="button" class="snap look-save" data-look-save>Save</button>
+          </footer>
+        </aside>
+        <div id="empty" class="empty">
+          <p class="big">The office is quiet.</p>
+          <p>Start a Claude Code session and your agent will walk in from the street.</p>
+          <p class="hint">Pixel Coworkers watches <code>~/.claude/projects</code> for sessions active in the last 30 minutes.<br />
+          No session yet? Run <b>Pixel Coworkers: Play Demo</b> from the command palette, or <code>npm run demo</code>.</p>
+        </div>
+      </section>
+    <nav class="eg-floors" id="eg-floors" aria-label="楼层"></nav>
+    <aside class="eg-drawer" id="eg-drawer" aria-label="Agent 面板"></aside>
+  </div>
+  <div class="eg-foot">演示中的公司、人物、任务与数据均为虚构（芯片、影视创作工坊两家的角色分工参考厂商公开资料自行设计）。人物与办公室素材来自 pixel-coworkers（MIT）。不连接任何 Agent 或模型，画面由故事线脚本驱动。</div>
+</div>
+<div class="eg-hidden" aria-hidden="true">
+<header class="bar">
+      <div class="brand">
+        <span class="logo" aria-hidden="true"></span>
+        <span class="name">Pixel Coworkers</span>
+        <span class="tagline">your agents, at work</span>
+      </div>
+      <div class="status"><span id="dot" data-state="connecting"></span><span id="mode">connecting…</span></div>
+      <label class="toggle" title="Hide prompts, replies and code on screen (for streaming or screenshots)">
+        <input type="checkbox" id="safe" />
+        <span class="track"><span class="knob"></span></span>
+        Stream-safe
+      </label>
+      <div class="sound-ctl">
+        <label class="toggle" title="Office sound: status cues (a chime when someone needs you), the office and the street, heard where the camera looks">
+          <input type="checkbox" id="sound" />
+          <span class="track"><span class="knob"></span></span>
+          Sound
+        </label>
+        <button type="button" id="mixer-open" class="mixer-open" aria-haspopup="dialog" aria-expanded="false" aria-controls="mixer" title="Sound mixer: master, five categories, important only">
+          <span class="mixer-icon" aria-hidden="true"></span><span class="sr-only">Sound mixer</span>
+        </button>
+        <div id="mixer" class="mixer" role="dialog" aria-label="Sound mixer" hidden></div>
+      </div>
+      <label class="toggle" id="radio-label" title="Office radio: a quiet chiptune loop, bright by day, mellow at night">
+        <input type="checkbox" id="radio" />
+        <span class="track"><span class="knob"></span></span>
+        Radio
+      </label>
+      <div class="scene-ctl">
+        <button type="button" id="scene-open" class="scene-open" aria-haspopup="dialog" aria-expanded="false" aria-controls="scene-panel" title="Scene: time of day, weather, season and time speed">
+          <span class="gear-icon" aria-hidden="true"></span>Scene<span class="scene-clock" data-scene-time aria-label="scene time">--:--</span>
+        </button>
+        <div id="scene-panel" class="scene-panel" role="dialog" aria-label="Scene settings" hidden></div>
+      </div>
+      <button type="button" id="new-agent" class="snap" hidden title="Start a new Claude Code agent in a terminal">+ Agent</button>
+      <button type="button" id="edit-office" class="snap" aria-pressed="false" aria-controls="layout-editor" title="Edit the office: rooms, walls, furniture, one layout per project (E)">Edit office</button>
+      <button type="button" id="boss-walk" class="snap" aria-pressed="false" title="Walk the office as the Boss (B): click the floor, or the street outside, or use WASD / arrows to walk (hold Shift to run), E next to someone or something to interact, B or Esc to sit back down">Walk as Boss</button>
+      <button type="button" id="boss-look" class="snap" aria-controls="look-editor" title="Change how you, the boss, look">My look</button>
+      <button type="button" id="snap" class="snap" title="Save a picture of the office (prompts, replies and code are hidden)">Snapshot</button>
+      <button type="button" id="side-toggle" class="snap side-toggle" aria-controls="side" aria-expanded="true" title="Show or hide the side panel">Hide panel</button>
+    </header>
+<aside class="side" id="side">
+        <h2>On the floor</h2>
+        <ul id="roster" class="roster"></ul>
+        <section id="progress" class="progress" hidden></section>
+        <h2>Activity</h2>
+        <ol id="log" class="log"></ol>
+      </aside>
+</div>
+
+    
+<div id="eg-modal" class="eg-modal" hidden><div class="eg-dlg" role="dialog" aria-modal="true"><button type="button" class="eg-x" aria-label="关闭">✕</button><div class="eg-body"></div></div></div>
+<script>
+/* 极简 AMD 加载器：引擎被打包成单个 app.js，双击 index.html（file://）也能运行 */
+(function () { var R = {}, M = {};
+  function resolve(base, x) { if (x.charAt(0) !== '.') return fix(x); var parts = base.split('/'); parts.pop();
+    x.split('/').forEach(function (p) { if (p === '..') parts.pop(); else if (p !== '.') parts.push(p); }); return fix(parts.join('/')); }
+  function fix(n) { return R[n] ? n : (R[n + '/index'] ? n + '/index' : n); }
+  window.define = function (n, d, f) { R[n] = { d: d, f: f }; };
+  window.edenRequire = function req(n) { if (M[n]) return M[n].exports; var r = R[n]; if (!r) throw new Error('missing module ' + n); var m = { exports: {} }; M[n] = m;
+    var a = r.d.map(function (x) { return x === 'require' ? req : x === 'exports' ? m.exports : x === 'module' ? m : req(resolve(n, x)); });
+    var ret = r.f.apply(null, a); if (ret !== undefined) m.exports = ret; return m.exports; };
+})();
+</script>
+<script src="data/dsl.js"></script>
+<script src="data/base.js"></script>
+<script src="data/industries-a.js"></script>
+<script src="data/industries-b.js"></script>
+<script src="data/skills.js"></script>
+<script src="eden-data.js"></script>
+<script src="eden-floors.js"></script>
+<script src="eden-source.js"></script>
+<script src="engine/app.js"></script>
+<script>edenRequire('web/main'); edenRequire('web/chrome');</script>
+<script src="eden-process.js"></script>
+<script src="eden-ui.js"></script>
+<script src="eden-rooms.js"></script>
+</body>
+</html>
